@@ -1,0 +1,9 @@
+# Educational Demonstration Prop Dataset Configuration (Harmless Classroom Props Only)
+# Place user-captured images and YOLO-format .txt labels in the folders below.
+
+path: .
+train: images/train
+val: images/val
+
+names:
+  0: marked demonstration prop

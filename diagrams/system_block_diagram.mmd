@@ -1,0 +1,73 @@
+```mermaid
+graph TD
+    subgraph PowerSystem["Power Distribution System (Domain Isolated)"]
+        BAT["3S LiPo Battery<br>11.1V Nom / 12.6V Max"] --> FUSE["10A Fast Blade Fuse"]
+        FUSE --> SWITCH["Master SPST Power Switch (10A)"]
+        SWITCH --> VDIV["Voltage Divider 100k/20k<br>(Telemetry)"]
+        SWITCH --> BUCK_MOTORS["Buck #1: Motor Step-Down<br>XL4015 (6.0V Regulated / 5A)"]
+        SWITCH --> BUCK_SERVOS["Buck #2: Servo UBEC<br>(5.0V Regulated / 3A-5A)"]
+        SWITCH --> BUCK_LOGIC["Buck #3: Logic LM2596<br>(5.05V Regulated / 2A)"]
+    end
+
+    subgraph GroundSystem["Central Star Ground Topology"]
+        GND_STAR(("Central Ground Busbar (COMMON_GND)"))
+    end
+
+    subgraph CamerasAndUI["Perception & Operator Interface"]
+        BROWSER["Operator Mobile / Laptop Web Browser"] <== "Wi-Fi (HTTP / WebSocket / MJPEG)" ==> CAM_SERVER["AI-Thinker ESP32-CAM<br>(OV2640 Sensor + 4MB PSRAM)"]
+    end
+
+    subgraph InterBoardLink["Hardwired High-Speed Serial Link"]
+        CAM_SERVER -- "UART2 RX (GPIO 16) &lt;-- TX (GPIO 1/14)<br>Framed Packets & Checksum" --> MAIN_MCU["Main Controller: ESP32 DevKit V1<br>(ESP-WROOM-32 30-Pin)"]
+        MAIN_MCU -- "UART2 TX (GPIO 17) --&gt; RX (GPIO 3/15)<br>Battery & Failsafe Telemetry" --> CAM_SERVER
+    end
+
+    subgraph DriveSubsystem["Mecanum Drive Propulsion (TB6612FNG H-Bridges)"]
+        MAIN_MCU -->|GPIO 25, 26| DRV_FRONT["Front TB6612FNG Driver"]
+        MAIN_MCU -->|GPIO 27, 14| DRV_FRONT
+        MAIN_MCU -->|GPIO 18, 19| DRV_REAR["Rear TB6612FNG Driver"]
+        MAIN_MCU -->|GPIO 32, 33| DRV_REAR
+        MAIN_MCU -->|GPIO 23 STBY| DRV_FRONT
+        MAIN_MCU -->|GPIO 23 STBY| DRV_REAR
+
+        BUCK_MOTORS -->|"+6V_MOTOR_RAIL"| DRV_FRONT
+        BUCK_MOTORS -->|"+6V_MOTOR_RAIL"| DRV_REAR
+
+        DRV_FRONT --> M1["Motor 1: Front-Left (Mecanum \\)"]
+        DRV_FRONT --> M2["Motor 2: Front-Right (Mecanum /)"]
+        DRV_REAR --> M3["Motor 3: Rear-Left (Mecanum /)"]
+        DRV_REAR --> M4["Motor 4: Rear-Right (Mecanum \\)"]
+    end
+
+    subgraph ArmSubsystem["Robotic Arm & Gripper (4 Micro-Servos)"]
+        MAIN_MCU -->|GPIO 13 PWM| SRV_BASE["Joint 1: Base Yaw Servo (MG90S)"]
+        MAIN_MCU -->|GPIO 4 PWM| SRV_SHOULDER["Joint 2: Shoulder Pitch Servo (MG996R)"]
+        MAIN_MCU -->|GPIO 21 PWM| SRV_ELBOW["Joint 3: Elbow Pitch Servo (MG90S)"]
+        MAIN_MCU -->|GPIO 22 PWM| SRV_GRIP["Joint 4: Gripper Clamp Servo (SG90)"]
+
+        BUCK_SERVOS -->|"+5V_SERVO_RAIL"| SRV_BASE
+        BUCK_SERVOS -->|"+5V_SERVO_RAIL"| SRV_SHOULDER
+        BUCK_SERVOS -->|"+5V_SERVO_RAIL"| SRV_ELBOW
+        BUCK_SERVOS -->|"+5V_SERVO_RAIL"| SRV_GRIP
+    end
+
+    subgraph TelemetryLogic["Sensors & Logic Power"]
+        BUCK_LOGIC -->|"+5V_LOGIC_RAIL"| CAM_SERVER
+        BUCK_LOGIC -->|"+5V_LOGIC_RAIL"| MAIN_MCU
+        VDIV -->|0-2.1V Signal| ADC_PIN["GPIO 34 (ADC1 Battery Sense)"]
+        ADC_PIN --> MAIN_MCU
+    end
+
+    BAT -.-> GND_STAR
+    BUCK_MOTORS -.-> GND_STAR
+    BUCK_SERVOS -.-> GND_STAR
+    BUCK_LOGIC -.-> GND_STAR
+    CAM_SERVER -.-> GND_STAR
+    MAIN_MCU -.-> GND_STAR
+    DRV_FRONT -.-> GND_STAR
+    DRV_REAR -.-> GND_STAR
+    SRV_BASE -.-> GND_STAR
+    SRV_SHOULDER -.-> GND_STAR
+    SRV_ELBOW -.-> GND_STAR
+    SRV_GRIP -.-> GND_STAR
+```

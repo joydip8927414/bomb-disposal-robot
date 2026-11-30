@@ -1,0 +1,23 @@
+ID,Component,Model / Specification,Qty,Function
+1,Main MCU,ESP32 DevKit V1 (30-Pin),1,Actuators & Motor Control
+2,Camera MCU,AI-Thinker ESP32-CAM (OV2640),1,Live Video & Web Server
+3,Motor Driver,Toshiba TB6612FNG Dual H-Bridge,2,4-Wheel Motor PWM Drive
+4,Drive Motors,Yellow TT Motors (1:48 Geared),4,Mecanum Wheel Traction (6V)
+5,Wheels,Mecanum Wheels (60mm/80mm),4,Omnidirectional Movement
+6,Shoulder Servo,MG996R Metal Gear Servo,1,Arm Shoulder Pitch (High Torque)
+7,Arm Servos,MG90S Metal Gear Micro-Servo,2,Base Pan (Yaw) & Elbow Pitch
+8,Gripper Servo,SG90 / MG90S Micro-Servo,1,Terminal Claw Clamping
+9,Battery,3S LiPo 11.1V-12.6V (2200mAh),1,Main Rover Power (XT60)
+10,Motor Buck,XL4015 5A Step-Down (6.0V),1,Dedicated Motor Power Rail
+11,Servo Buck,5V 3A UBEC / Step-Down,1,Dedicated Servo Power Rail
+12,Logic Buck,LM2596 Step-Down (5.05V),1,Clean Logic Power (ESP32)
+13,Safety Fuse,10A Fast-Acting Blade Fuse,1,Overcurrent Protection
+14,Power Switch,10A Heavy-Duty Toggle Switch,1,Master Power Disconnect
+15,Motor Caps,470uF 25V Low-ESR Electrolytic,2,Back-EMF Noise Suppression
+16,Servo Cap,1000uF 16V Low-ESR Electrolytic,1,Servo Inrush Current Buffer
+17,Camera Cap,470uF 16V Electrolytic,1,Wi-Fi Burst Brownout Buffer
+18,Noise Caps,100nF (0.1uF) Ceramic,6,High-Frequency Decoupling
+19,Voltage Divider,100k & 20k Resistors (1%),1 pr,Battery ADC Telemetry
+20,Rover Chassis,Double-Deck Chassis Platform,1,Rover Mechanical Frame
+21,Arm Kit,3-DOF Arm + Claw Bracket Kit,1,Manipulator Structure
+22,Wiring Harness,16/18 AWG Silicone & Jumpers,1 set,Power & Signal Wiring

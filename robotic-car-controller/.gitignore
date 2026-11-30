@@ -1,0 +1,15 @@
+# Dependencies & Build Artifacts
+node_modules/
+venv/
+.venv/
+dist/
+build/
+*.pyc
+__pycache__/
+instance/
+logs/
+*.log
+*.db
+.env
+.DS_Store
+Thumbs.db
