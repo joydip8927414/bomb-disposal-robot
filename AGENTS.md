@@ -36,7 +36,9 @@ bomb-disposal-robot/
 │   └── tinkercad_visual_render.jpg
 ├── firmware/
 │   ├── main_esp32_all_in_one/
-│   │   └── main_esp32_all_in_one.ino          # Main ESP32 DevKit V1 actuator firmware (motors, servos, ADC, failsafe, UART2)
+│   │   └── main_esp32_all_in_one.ino          # Main ESP32 DevKit V1 actuator firmware (2x TB6612FNG, 4 servos, ADC, failsafe, UART2)
+│   ├── main_esp32_wheels_only/
+│   │   └── main_esp32_wheels_only.ino         # Standalone ESP32 + 1x L298N Wi-Fi AP wheels-only controller (no servos/CAM)
 │   └── esp32_cam_all_in_one/
 │       └── esp32_cam_all_in_one.ino           # AI-Thinker ESP32-CAM firmware (AP/STA, MJPEG /stream, embedded web UI, UART0 bridge)
 └── robotic-car-controller/                    # Active full-stack command center (React + Flask + OpenCV + YOLO26n + SQLite)
@@ -104,6 +106,19 @@ bomb-disposal-robot/
 - **UART2 & Telemetry:** RX2 `GPIO 16`, TX2 `GPIO 17`, Status LED `GPIO 2`, Battery ADC `GPIO 34` (input-only ADC1 via `100k/20k` divider, `VDIV_MULTIPLIER = 6.00`, warning `< 10.50V`, critical `< 9.90V`).
 - **Avoided Pins:** `GPIO 6–11` (SPI flash), `GPIO 12` (MTDI flash voltage strap), `GPIO 15` (MTDO boot log PWM), `GPIO 35/36/39` (input-only).
 - **Power & Mechanics:** Quad-domain isolated power from 3S LiPo (`11.1V–12.6V`) via 10A fuse & 10A master switch → Buck #1 XL4015 (`6.0V` Motors), Buck #2 UBEC (`5.0V` Servos), Buck #3 LM2596 (`5.05V` Logic) + central Star Ground + Mecanum wheels in **O-configuration** (`FL \`, `FR /`, `RL /`, `RR \`).
+
+### 3.3 Standalone Wheels-Only L298N Firmware (`firmware/main_esp32_wheels_only/main_esp32_wheels_only.ino`)
+- **Purpose & Target:** Simplified standalone Wi-Fi drive sketch for **Classic ESP32 DevKit V1 (30-Pin)** + **1× L298N Dual H-Bridge** (no servos, no ESP32-CAM, no UART2 link). Compatible with Arduino-ESP32 Core `2.x`, `3.x`, and `4.0.0` (uses `analogWrite` + `WiFi.h` + `esp_http_server.h`).
+- **L298N Pinout & Power (remove `ENA` & `ENB` jumper caps first):**
+  - **Left Motors (OUT1/OUT2 = FL + RL in parallel):** `ENA = GPIO 32`, `IN1 = GPIO 25`, `IN2 = GPIO 26`.
+  - **Right Motors (OUT3/OUT4 = FR + RR in parallel):** `ENB = GPIO 33`, `IN3 = GPIO 27`, `IN4 = GPIO 14`.
+  - **Power & Telemetry:** L298N `12V/VMS` fed by `7.4V` 2S battery (keep `5V-EN` jumper ON, leave L298N `5V` pin open); dedicated `LM2596 5.0V` → ESP32 `VIN`; `PIN_BATT_ADC = GPIO 34` (`100k/20k` divider, `VDIV_MULTIPLIER = 6.00`, initialized to `7.4f`, sampled at `2 Hz`); `PIN_STATUS_LED = GPIO 2` (`HIGH` while driving, `LOW` when stopped).
+- **Wi-Fi AP & Web Controller:**
+  - Broadcasts AP SSID `ROVER-WIFI` / `rover1234` at `http://192.168.4.1` (`WiFi.setSleep(false)`).
+  - Async multi-socket `esp_http_server` on port `80` (`/` embedded HTML5 D-pad with Hold-to-Move / Tap-to-Move toggle, speed slider `110–255` + presets `145/200/255`, `WASD`/Arrow/`Space` keys; `/cmd?dir=<F|B|L|R|S>&spd=<0..255>`; `/status` returning `{"batt":<V>,"dir":"<char>"}`).
+- **Drive Behavior & Failsafe:**
+  - Tank/differential steering (no Mecanum strafe/diagonal), `20 ms` soft-start PWM ramp (`RAMP_STEP_PWM = 30`, instant stop, deadband `< 15`), `TURN_SPEED_RATIO = 0.85` (min `130`), `INVERT_LEFT_MOTOR` / `INVERT_RIGHT_MOTOR`, and `LEFT_SPEED_TRIM` / `RIGHT_SPEED_TRIM`. Note: `'L'` sets `left=+turnSpd, right=-turnSpd` and `'R'` sets `left=-turnSpd, right=+turnSpd` (explicitly swapped in firmware to match physical chassis wiring).
+  - `FAILSAFE_TIMEOUT_MS = 1500` auto-stops motors if Wi-Fi heartbeats (`250 ms` while held) cease; also accepts single-char USB Serial commands (`F`, `B`, `L`, `R`, `S` @ `115200` baud, disabling Wi-Fi watchdog while `manualSerialMode` is active).
 
 ---
 
@@ -191,3 +206,4 @@ npm run build     # Production bundle check
    - **Mecanum Sign Conventions:** Firmware uses `fl = vx + vy - w`, `fr = vx - vy + w`, `rl = vx - vy - w`, `rr = vx + vy + w` (`vy > 0` = strafe right). In `car_simulator.py`, `set_direction("left")` / `set_direction("right")` matches O-configuration wheel directions (`right`: `FL +, FR -, RL -, RR +`), whereas `set_joystick(x, y)` currently computes `fl = (vx - vy) * norm_speed` and `fr = (vx + vy) * norm_speed`. Preserve existing behavior unless explicitly refactoring kinematics and tests together.
 5. **Dual Control Routes:** Backend exposes both `/api/simulation/*` (used by current `frontend/src/services/api.js`) and `/api/control/*` (`control_compat_bp` legacy compatibility). Note that `/api/simulation/control` explicitly blocks commands with HTTP `409` (`SimulationLockedError`) when `emergency_stop` is active, whereas `compat_car` / `compat_joystick` rely on `car_sim` returning unchanged state and `compat_arm` does not check `emergency_stop`.
 6. **Inference Thread Safety & Performance:** `DetectionService` skips intermediate frames (`seq == last_seq` / latest-frame-only) and defaults to `imgsz=320`, `device=cpu`. Never block Flask routes or Socket.IO handlers with synchronous `model.predict()` calls.
+7. **Dual Hardware Driver Variants in `firmware/`:** `main_esp32_all_in_one.ino` targets the full 2× TB6612FNG + 4-servo + 3S LiPo + ESP32-CAM UART2 architecture (`ROVER-INSPECTION-AP`), whereas `main_esp32_wheels_only.ino` targets a standalone 1× L298N + 2S (`7.4V`) wheels-only setup hosting its own `ROVER-WIFI` AP (`192.168.4.1`) with different GPIO assignments (`32/33` for `ENA/ENB`, `25/26/27/14` for `IN1..IN4`). Never mix pin maps, motor driver wiring, or battery specs between the two sketches.
