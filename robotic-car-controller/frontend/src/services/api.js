@@ -1,13 +1,18 @@
 import axios from 'axios';
+import { captureBackendUrlFromQuery, getBackendBaseUrl } from './backendConfig';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+captureBackendUrlFromQuery();
 
 const apiClient = axios.create({
-  baseURL: `${API_BASE_URL}/api`,
   timeout: 6000,
   headers: {
     'Content-Type': 'application/json',
   },
+});
+
+apiClient.interceptors.request.use((config) => {
+  config.baseURL = `${getBackendBaseUrl()}/api`;
+  return config;
 });
 
 export const robotApi = {
@@ -55,11 +60,11 @@ export const robotApi = {
   updateCameraSettings: (settings) => apiClient.post('/camera/settings', settings),
   resetCameraSettings: () => apiClient.post('/camera/settings/reset'),
   getSnapshotUrl: (processed = true) =>
-    `${API_BASE_URL}/api/camera/snapshot?processed=${processed}&t=${Date.now()}`,
+    `${getBackendBaseUrl()}/api/camera/snapshot?processed=${processed}&t=${Date.now()}`,
   getStreamUrl: (cacheBust = 0) =>
-    `${API_BASE_URL}/api/camera/stream${cacheBust ? `?t=${cacheBust}` : ''}`,
+    `${getBackendBaseUrl()}/api/camera/stream${cacheBust ? `?t=${cacheBust}` : ''}`,
   getProcessedStreamUrl: (cacheBust = 0) =>
-    `${API_BASE_URL}/api/camera/processed-stream${cacheBust ? `?t=${cacheBust}` : ''}`,
+    `${getBackendBaseUrl()}/api/camera/processed-stream${cacheBust ? `?t=${cacheBust}` : ''}`,
 
   // Logs
   getLogs: (params) => apiClient.get('/logs', { params }),

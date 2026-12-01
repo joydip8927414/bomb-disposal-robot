@@ -1,11 +1,20 @@
 import { io } from 'socket.io-client';
+import { captureBackendUrlFromQuery, getBackendBaseUrl } from './backendConfig';
 
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
+captureBackendUrlFromQuery();
 
-export const socket = io(SOCKET_URL, {
-  autoConnect: true,
-  reconnection: true,
-  reconnectionAttempts: 20,
-  reconnectionDelay: 1000,
-  transports: ['websocket', 'polling'],
-});
+export function createSocket(baseUrl = getBackendBaseUrl()) {
+  return io(baseUrl, {
+    autoConnect: true,
+    reconnection: true,
+    reconnectionAttempts: 20,
+    reconnectionDelay: 1000,
+    transports: ['websocket', 'polling'],
+  });
+}
+
+export let socket = createSocket();
+
+export function setActiveSocketInstance(instance) {
+  socket = instance;
+}

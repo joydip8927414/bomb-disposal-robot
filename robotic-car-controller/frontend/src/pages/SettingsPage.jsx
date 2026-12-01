@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRobot } from '../context/RobotContext';
 import { robotApi } from '../services/api';
+import { isValidHttpUrl } from '../services/backendConfig';
 import {
   Settings2,
   Sun,
@@ -23,6 +24,11 @@ const SettingsPage = () => {
     zoomLevels,
     defaultZoom,
     updateDefaultZoom,
+    backendUrl,
+    backendOverrideUrl,
+    defaultBackendUrl,
+    updateBackendUrl,
+    resetBackendUrl,
     cameraEnabled,
     toggleCameraPower,
     cameraConnected,
@@ -38,6 +44,7 @@ const SettingsPage = () => {
     setStreamReloadKey,
   } = useRobot();
 
+  const [tunnelUrlInput, setTunnelUrlInput] = useState(backendUrl || '');
   const [streamUrl, setStreamUrl] = useState(cameraStreamUrl || '');
   const [resolution, setResolution] = useState(targetResolution || 'VGA');
   const [quality, setQuality] = useState(jpegQuality || 75);
@@ -52,6 +59,10 @@ const SettingsPage = () => {
   useEffect(() => {
     if (cameraStreamUrl) setStreamUrl(cameraStreamUrl);
   }, [cameraStreamUrl]);
+
+  useEffect(() => {
+    if (backendUrl) setTunnelUrlInput(backendUrl);
+  }, [backendUrl]);
 
   useEffect(() => {
     if (targetResolution) setResolution(targetResolution);
@@ -100,6 +111,29 @@ const SettingsPage = () => {
     } catch (err) {
       setErrorMsg(err.response?.data?.error || 'Failed to apply settings.');
     }
+  };
+
+  const handleApplyBackendUrl = () => {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    const trimmed = tunnelUrlInput.trim();
+    if (!isValidHttpUrl(trimmed)) {
+      setErrorMsg('Backend / Tunnel URL must be a valid http:// or https:// URL');
+      return;
+    }
+    const next = updateBackendUrl(trimmed);
+    setTunnelUrlInput(next);
+    setStatusMsg(`Backend endpoint updated to ${next}. Reconnecting...`);
+    setTimeout(() => setStatusMsg(null), 3500);
+  };
+
+  const handleResetBackendUrl = () => {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    const fallback = resetBackendUrl();
+    setTunnelUrlInput(fallback);
+    setStatusMsg(`Backend endpoint reset to build default (${fallback}).`);
+    setTimeout(() => setStatusMsg(null), 3500);
   };
 
   const handleReset = async () => {
@@ -352,11 +386,48 @@ const SettingsPage = () => {
 
         {/* 4. System */}
         <section className="industrial-card p-5 space-y-4">
-          <div className="border-b border-[var(--border-color)] pb-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] pb-2.5">
             <h3 className="text-[15px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
               <Server className="w-4 h-4" strokeWidth={1.75} />
-              System
+              System &amp; Cloudflare Tunnel Endpoint
             </h3>
+            <span className="text-[11px] font-mono text-[var(--text-secondary)]">
+              {backendOverrideUrl ? 'Runtime Override Active' : `Build Default: ${defaultBackendUrl}`}
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[13px] font-medium text-[var(--text-primary)] block">
+              Backend API / Cloudflare Tunnel URL
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={tunnelUrlInput}
+                onChange={(e) => setTunnelUrlInput(e.target.value)}
+                placeholder="https://example.trycloudflare.com or http://localhost:5000"
+                className="flex-1 px-3 py-2 rounded-[4px] bg-[var(--bg-primary)] border border-[var(--border-color)] font-mono text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-secondary)]"
+              />
+              <button
+                type="button"
+                onClick={handleApplyBackendUrl}
+                className="px-3.5 py-2 rounded-[4px] bg-[#B6FF00] hover:bg-[#A3E600] text-[#111827] border border-[#111827]/20 text-xs font-mono font-semibold shrink-0"
+              >
+                Connect URL
+              </button>
+              {backendOverrideUrl && (
+                <button
+                  type="button"
+                  onClick={handleResetBackendUrl}
+                  className="px-3 py-2 rounded-[4px] bg-[var(--bg-primary)] hover:border-[var(--text-secondary)] border border-[var(--border-color)] text-xs font-mono text-[var(--text-primary)] shrink-0"
+                >
+                  Use Default
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              Tip: Paste your free <code className="font-mono">*.trycloudflare.com</code> Quick Tunnel URL here (or open <code className="font-mono">?api=https://...</code>) to reconnect without rebuilding Cloudflare Pages.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">

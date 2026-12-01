@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -10,6 +11,26 @@ def _parse_bool(value: str, default: bool = False) -> bool:
     return value.strip().lower() in ("true", "1", "yes", "t")
 
 
+def build_cors_origins(
+    frontend_url: str,
+    extra_origins: str = "",
+    origin_regex: str = "",
+) -> list:
+    """Builds normalized allowed origins preserving local Vite dev origins alongside deployed hosts."""
+    candidates = [
+        frontend_url,
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        *extra_origins.split(","),
+    ]
+    origins = list(dict.fromkeys(
+        o.strip().rstrip("/") for o in candidates if o and o.strip()
+    ))
+    if origin_regex and origin_regex.strip():
+        origins.append(re.compile(origin_regex.strip()))
+    return origins
+
+
 class Config:
     SECRET_KEY = os.getenv("SECRET_KEY", "eod-edu-robotics-secret-key-2026")
     DEBUG = _parse_bool(os.getenv("FLASK_DEBUG", "false"), default=False)
@@ -19,10 +40,8 @@ class Config:
     # Restricted CORS Origins
     FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
     _extra_origins = os.getenv("CORS_ORIGINS", "")
-    CORS_ORIGINS = list(dict.fromkeys(
-        [FRONTEND_URL, "http://127.0.0.1:5173"]
-        + [o.strip().rstrip("/") for o in _extra_origins.split(",") if o.strip()]
-    ))
+    _origin_regex = os.getenv("CORS_ORIGIN_REGEX", "")
+    CORS_ORIGINS = build_cors_origins(FRONTEND_URL, _extra_origins, _origin_regex)
 
     # ESP32-CAM Settings
     CAMERA_URL = os.getenv("CAMERA_URL", "http://10.214.228.107:81/stream")

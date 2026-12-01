@@ -1,6 +1,14 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { socket } from '../services/socket';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { createSocket, setActiveSocketInstance } from '../services/socket';
 import { robotApi } from '../services/api';
+import {
+  captureBackendUrlFromQuery,
+  getBackendBaseUrl,
+  getBackendOverrideUrl,
+  getDefaultBackendUrl,
+  setBackendOverrideUrl,
+  clearBackendOverrideUrl,
+} from '../services/backendConfig';
 
 const RobotContext = createContext(null);
 
@@ -42,6 +50,15 @@ export const RobotProvider = ({ children }) => {
     }
   });
   const [previewZoom, setPreviewZoom] = useState(defaultZoom);
+
+  // Backend / Tunnel URL State (supports build default, ?api= query link, or Settings override)
+  const [backendUrl, setBackendUrl] = useState(() => {
+    captureBackendUrlFromQuery();
+    return getBackendBaseUrl();
+  });
+  const [backendOverrideUrl, setBackendOverrideState] = useState(() => getBackendOverrideUrl());
+  const defaultBackendUrl = getDefaultBackendUrl();
+  const socketRef = useRef(null);
 
   // Connection State
   const [socketConnected, setSocketConnected] = useState(false);
@@ -212,16 +229,20 @@ export const RobotProvider = ({ children }) => {
     fetchLogs();
     const healthInterval = setInterval(refreshCameraAndHealth, 4000);
 
-    socket.on('connect', () => {
+    const activeSocket = createSocket(backendUrl);
+    socketRef.current = activeSocket;
+    setActiveSocketInstance(activeSocket);
+
+    activeSocket.on('connect', () => {
       setSocketConnected(true);
       setServerOnline(true);
     });
 
-    socket.on('disconnect', () => {
+    activeSocket.on('disconnect', () => {
       setSocketConnected(false);
     });
 
-    socket.on('telemetry_update', (data) => {
+    activeSocket.on('telemetry_update', (data) => {
       if (data) {
         setTelemetry(data);
         if (data.motion?.emergency_stop !== undefined) {
@@ -230,17 +251,17 @@ export const RobotProvider = ({ children }) => {
       }
     });
 
-    socket.on('camera_status_update', (cam) => {
+    activeSocket.on('camera_status_update', (cam) => {
       applyCameraStatus(cam);
     });
 
-    socket.on('camera_metrics_update', (metrics) => {
+    activeSocket.on('camera_metrics_update', (metrics) => {
       if (metrics) {
         setCameraMetrics(metrics);
       }
     });
 
-    socket.on('camera_detections_update', (payload) => {
+    activeSocket.on('camera_detections_update', (payload) => {
       if (payload) {
         setDetections(payload.detections || []);
         setClassSummary(payload.class_summary || []);
@@ -248,7 +269,7 @@ export const RobotProvider = ({ children }) => {
       }
     });
 
-    socket.on('car_state_update', (carState) => {
+    activeSocket.on('car_state_update', (carState) => {
       if (carState) {
         setTelemetry((prev) => ({
           ...prev,
@@ -260,7 +281,7 @@ export const RobotProvider = ({ children }) => {
       }
     });
 
-    socket.on('arm_state_update', (armState) => {
+    activeSocket.on('arm_state_update', (armState) => {
       if (armState) {
         setTelemetry((prev) => ({
           ...prev,
@@ -269,11 +290,11 @@ export const RobotProvider = ({ children }) => {
       }
     });
 
-    socket.on('emergency_stop_alert', (alert) => {
+    activeSocket.on('emergency_stop_alert', (alert) => {
       setEmergencyStop(alert.active);
     });
 
-    socket.on('logs_update', (payload) => {
+    activeSocket.on('logs_update', (payload) => {
       if (payload?.logs) {
         setLogs(payload.logs);
       }
@@ -281,18 +302,33 @@ export const RobotProvider = ({ children }) => {
 
     return () => {
       clearInterval(healthInterval);
-      socket.off('connect');
-      socket.off('disconnect');
-      socket.off('telemetry_update');
-      socket.off('camera_status_update');
-      socket.off('camera_metrics_update');
-      socket.off('camera_detections_update');
-      socket.off('car_state_update');
-      socket.off('arm_state_update');
-      socket.off('emergency_stop_alert');
-      socket.off('logs_update');
+      activeSocket.removeAllListeners();
+      activeSocket.disconnect();
     };
-  }, [refreshCameraAndHealth, fetchLogs, applyCameraStatus]);
+  }, [backendUrl, refreshCameraAndHealth, fetchLogs, applyCameraStatus]);
+
+  const updateBackendUrl = useCallback(
+    (nextUrl) => {
+      const saved = setBackendOverrideUrl(nextUrl);
+      setBackendOverrideState(saved);
+      setBackendUrl(saved);
+      setSocketConnected(false);
+      setServerOnline(false);
+      setStreamReloadKey((k) => k + 1);
+      return saved;
+    },
+    []
+  );
+
+  const resetBackendUrl = useCallback(() => {
+    const fallback = clearBackendOverrideUrl();
+    setBackendOverrideState('');
+    setBackendUrl(fallback);
+    setSocketConnected(false);
+    setServerOnline(false);
+    setStreamReloadKey((k) => k + 1);
+    return fallback;
+  }, []);
 
   const toggleCameraPower = async (nextEnabled) => {
     const target = typeof nextEnabled === 'boolean' ? nextEnabled : !cameraEnabled;
@@ -346,8 +382,9 @@ export const RobotProvider = ({ children }) => {
 
   const sendCarDirection = async (direction) => {
     try {
-      if (socket.connected) {
-        socket.emit('cmd_car_move', { direction, speed });
+      const sock = socketRef.current;
+      if (sock?.connected) {
+        sock.emit('cmd_car_move', { direction, speed });
       } else {
         await robotApi.sendCarCommand(direction, speed);
       }
@@ -358,8 +395,9 @@ export const RobotProvider = ({ children }) => {
 
   const sendJoystickMove = (x, y) => {
     try {
-      if (socket.connected) {
-        socket.emit('cmd_joystick', { x, y });
+      const sock = socketRef.current;
+      if (sock?.connected) {
+        sock.emit('cmd_joystick', { x, y });
       } else {
         robotApi.sendJoystick(x, y);
       }
@@ -370,8 +408,9 @@ export const RobotProvider = ({ children }) => {
 
   const sendArmJoints = async (joints) => {
     try {
-      if (socket.connected) {
-        socket.emit('cmd_arm_move', joints);
+      const sock = socketRef.current;
+      if (sock?.connected) {
+        sock.emit('cmd_arm_move', joints);
       } else {
         await robotApi.sendArmCommand(joints);
       }
@@ -393,13 +432,14 @@ export const RobotProvider = ({ children }) => {
 
   const toggleEmergencyStop = async () => {
     const nextState = !emergencyStop;
+    const sock = socketRef.current;
     try {
       if (nextState) {
-        if (socket.connected) socket.emit('cmd_emergency_stop');
+        if (sock?.connected) sock.emit('cmd_emergency_stop');
         await robotApi.triggerEmergencyStop('trigger');
         setEmergencyStop(true);
       } else {
-        if (socket.connected) socket.emit('cmd_reset_emergency');
+        if (sock?.connected) sock.emit('cmd_reset_emergency');
         await robotApi.triggerEmergencyStop('reset');
         setEmergencyStop(false);
       }
@@ -421,6 +461,11 @@ export const RobotProvider = ({ children }) => {
         updateDefaultZoom,
         previewZoom,
         setPreviewZoom,
+        backendUrl,
+        backendOverrideUrl,
+        defaultBackendUrl,
+        updateBackendUrl,
+        resetBackendUrl,
         socketConnected,
         serverOnline,
         emergencyStop,

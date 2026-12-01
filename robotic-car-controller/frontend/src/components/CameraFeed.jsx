@@ -70,6 +70,17 @@ const CameraFeed = () => {
     }
   }, [visionMode, streamReloadKey, cameraConnected, cameraEnabled]);
 
+  // Auto-recover long-lived MJPEG streams if Cloudflare Tunnel resets the connection (~100-125s)
+  useEffect(() => {
+    if (!imgError || !cameraConnected || !cameraEnabled) return;
+    const retryTimer = setTimeout(() => {
+      setImgError(false);
+      setImgLoading(true);
+      setStreamReloadKey((k) => k + 1);
+    }, 1500);
+    return () => clearTimeout(retryTimer);
+  }, [imgError, cameraConnected, cameraEnabled, setStreamReloadKey]);
+
   useEffect(() => {
     const onFullscreenChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));

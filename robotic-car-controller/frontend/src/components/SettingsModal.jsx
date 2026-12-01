@@ -1,10 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { useRobot } from '../context/RobotContext';
 import { robotApi } from '../services/api';
-import { X, Settings2, Server, Camera, Sliders, CheckCircle2 } from 'lucide-react';
+import { isValidHttpUrl, normalizeBaseUrl } from '../services/backendConfig';
+import { X, Settings2, Server, Camera, Sliders, CheckCircle2, CircleAlert } from 'lucide-react';
 
 const SettingsModal = ({ isOpen, onClose }) => {
   const {
+    backendUrl,
+    backendOverrideUrl,
+    updateBackendUrl,
+    resetBackendUrl,
     cameraStreamUrl,
     cameraMetrics,
     targetResolution,
@@ -13,12 +18,18 @@ const SettingsModal = ({ isOpen, onClose }) => {
     setStreamReloadKey,
   } = useRobot();
 
+  const [tunnelUrl, setTunnelUrl] = useState(backendUrl || '');
   const [streamUrl, setStreamUrl] = useState(cameraStreamUrl || '');
   const [confidence, setConfidence] = useState(cameraMetrics.confidence_threshold || 0.5);
   const [inferenceSize, setInferenceSize] = useState(cameraMetrics.inference_size || 320);
   const [resolution, setResolution] = useState(targetResolution || 'VGA');
   const [quality, setQuality] = useState(jpegQuality || 75);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [errorMsg, setErrorMsg] = useState(null);
+
+  useEffect(() => {
+    if (backendUrl) setTunnelUrl(backendUrl);
+  }, [backendUrl]);
 
   useEffect(() => {
     if (cameraStreamUrl) setStreamUrl(cameraStreamUrl);
@@ -36,6 +47,17 @@ const SettingsModal = ({ isOpen, onClose }) => {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    setErrorMsg(null);
+    const cleanedBackend = normalizeBaseUrl(tunnelUrl);
+    if (cleanedBackend && !isValidHttpUrl(cleanedBackend)) {
+      setErrorMsg('Backend / Tunnel URL must start with http:// or https://');
+      return;
+    }
+
+    if (cleanedBackend && cleanedBackend !== backendUrl) {
+      updateBackendUrl(cleanedBackend);
+    }
+
     try {
       await robotApi.updateCameraSettings({
         stream_url: streamUrl,
@@ -49,7 +71,12 @@ const SettingsModal = ({ isOpen, onClose }) => {
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 2000);
     } catch (err) {
-      console.error(err);
+      if (cleanedBackend && cleanedBackend !== backendUrl) {
+        setSavedSuccess(true);
+        setTimeout(() => setSavedSuccess(false), 2000);
+      } else {
+        setErrorMsg(err.response?.data?.error || 'Backend unreachable; verify tunnel URL.');
+      }
     }
   };
 
@@ -72,15 +99,27 @@ const SettingsModal = ({ isOpen, onClose }) => {
 
         <form onSubmit={handleSave} className="space-y-4 text-xs">
           <div className="space-y-1">
-            <label className="text-[var(--text-primary)] flex items-center gap-1.5 font-medium">
-              <Server className="w-3.5 h-3.5" strokeWidth={1.75} />
-              Backend API Endpoint
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="text-[var(--text-primary)] flex items-center gap-1.5 font-medium">
+                <Server className="w-3.5 h-3.5" strokeWidth={1.75} />
+                Backend API / Tunnel URL
+              </label>
+              {backendOverrideUrl && (
+                <button
+                  type="button"
+                  onClick={() => setTunnelUrl(resetBackendUrl())}
+                  className="text-[11px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline"
+                >
+                  Reset Default
+                </button>
+              )}
+            </div>
             <input
               type="text"
-              readOnly
-              value={import.meta.env.VITE_API_URL || 'http://localhost:5000'}
-              className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-secondary)] font-mono"
+              value={tunnelUrl}
+              onChange={(e) => setTunnelUrl(e.target.value)}
+              placeholder="https://example.trycloudflare.com"
+              className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg-surface)] border border-[var(--border-color)] text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--text-secondary)]"
             />
           </div>
 
@@ -160,6 +199,13 @@ const SettingsModal = ({ isOpen, onClose }) => {
               </select>
             </div>
           </div>
+
+          {errorMsg && (
+            <div className="p-2 rounded-[4px] bg-[#EF4444]/10 border border-[#EF4444]/40 text-[#EF4444] font-mono flex items-center gap-1.5">
+              <CircleAlert className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              <span>{errorMsg}</span>
+            </div>
+          )}
 
           <div className="flex items-center justify-between pt-4 border-t border-[var(--border-color)]">
             {savedSuccess ? (
