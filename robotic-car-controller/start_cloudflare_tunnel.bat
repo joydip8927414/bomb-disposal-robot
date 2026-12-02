@@ -24,8 +24,8 @@ echo.
 echo Once connected below, copy the generated URL:
 echo   https://^<random-name^>.trycloudflare.com
 echo.
-echo Then open your Cloudflare Pages dashboard using:
-echo   https://^<your-project^>.pages.dev/?api=https://^<random-name^>.trycloudflare.com
+echo Then open your Cloudflare Workers dashboard using:
+echo   https://^<your-worker-url^>/?api=https://^<random-name^>.trycloudflare.com
 echo or paste it inside Settings -^> Backend API / Tunnel URL.
 echo.
-cloudflared tunnel --url http://127.0.0.1:5000
+cloudflared tunnel --protocol http2 --url http://127.0.0.1:5000

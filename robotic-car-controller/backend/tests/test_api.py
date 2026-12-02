@@ -280,16 +280,15 @@ def test_camera_settings_validation_and_reset(client):
 
 def test_cors_allows_cloudflare_pages_and_local_dev():
     origins = build_cors_origins(
-        frontend_url="https://bomb-disposal-robot.pages.dev/",
-        extra_origins="https://bomb-disposal-robot.vercel.app/, http://192.168.1.50:5173",
-        origin_regex=r"^https://[a-z0-9-]+\.bomb-disposal-robot\.pages\.dev$",
+        frontend_url="https://bomb-disposal-robot.example.workers.dev/",
+        extra_origins="http://localhost:5173, http://192.168.1.50:5173",
+        origin_regex=r"^https://[a-z0-9-]+\.bomb-disposal-robot\.example\.workers\.dev$",
     )
-    assert "https://bomb-disposal-robot.pages.dev" in origins
-    assert "https://bomb-disposal-robot.vercel.app" in origins
+    assert "https://bomb-disposal-robot.example.workers.dev" in origins
     assert "http://localhost:5173" in origins
     assert "http://127.0.0.1:5173" in origins
     assert "http://192.168.1.50:5173" in origins
-    # Compiled regex pattern should match Cloudflare Pages preview deployments
+    # Compiled regex pattern should match Cloudflare preview URLs
     regex_items = [item for item in origins if hasattr(item, "match")]
     assert len(regex_items) == 1
-    assert regex_items[0].match("https://develop.bomb-disposal-robot.pages.dev") is not None
+    assert regex_items[0].match("https://develop.bomb-disposal-robot.example.workers.dev") is not None

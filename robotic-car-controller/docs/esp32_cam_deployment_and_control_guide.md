@@ -59,7 +59,7 @@ In `firmware/esp32_cam_all_in_one/esp32_cam_all_in_one.ino`:
 ## 2. Connecting ESP32-CAM Properly to a Deployed Website Dashboard
 
 ### 2.1 Why a Cloud Frontend Cannot Pull Directly From `192.168.x.x` or `10.x.x.x`
-If you deploy the React frontend (`robotic-car-controller/frontend`) to a public HTTPS host (such as Vercel or Netlify), two browser/network constraints apply:
+If you deploy the React frontend (`robotic-car-controller/frontend`) to a public HTTPS host (such as Cloudflare Workers Static Assets), two browser/network constraints apply:
 1. **LAN / NAT Isolation:** The ESP32-CAM sits behind a local Wi-Fi router (`http://10.214.228.107:81/stream` or `192.168.4.1/stream`). A remote cloud server or external browser cannot directly reach a private RFC1918 IP.
 2. **Mixed-Content Blocking:** Modern browsers block `http://` video streams, REST calls, and `ws://` Socket.IO connections inside an `https://` page.
 
@@ -77,7 +77,7 @@ flowchart LR
 ### 2.3 Exact Configuration Steps for Production Deployment
 1. **Configure Flask Backend (`robotic-car-controller/backend/.env`):**
    - `CAMERA_URL=http://<ESP32_CAM_LAN_IP>:<PORT>/stream` (e.g., `http://10.214.228.107:81/stream` for `CameraWebServer`, or `http://<IP>/stream` on port `80` for `esp32_cam_all_in_one.ino`).
-   - `FRONTEND_URL=https://your-deployed-dashboard.vercel.app` (exact origin allowed by `Flask-CORS` and `Flask-SocketIO` in `backend/config.py`).
+   - `FRONTEND_URL=<your-deployed-cloudflare-workers-url>` (exact origin allowed by `Flask-CORS` and `Flask-SocketIO` in `backend/config.py`).
    - `HOST=127.0.0.1`, `PORT=5000`.
 2. **Expose Port `5000` Over HTTPS (Without Router Port-Forwarding):**
    - Using **Cloudflare Tunnel** (`cloudflared tunnel --url http://localhost:5000` or a named tunnel) gives you an `https://...` URL supporting both HTTP MJPEG streams and `wss://` Socket.IO WebSockets.
