@@ -1,1 +1,1 @@
-/* /index.html 200
+# SPA fallback routing is handled by wrangler.jsonc ("not_found_handling": "single-page-application")
