@@ -19,6 +19,8 @@ const Navbar = ({ onOpenSettings }) => {
     setThemePreference,
     socketConnected,
     serverOnline,
+    demoMode,
+    authRequired,
     cameraEnabled,
     cameraConnected,
     cameraMetrics,
@@ -43,9 +45,36 @@ const Navbar = ({ onOpenSettings }) => {
               <h1 className="font-semibold text-[15px] text-[var(--text-primary)] truncate">
                 Rover Command Center
               </h1>
-              <span className="hidden md:inline-block px-2 py-0.5 text-[11px] font-mono rounded-[4px] bg-[var(--bg-primary)] text-[var(--text-secondary)] border border-[var(--border-color)]">
-                YOLO26n
+              <span
+                className={`hidden md:inline-block px-2 py-0.5 text-[11px] font-mono rounded-[4px] border ${
+                  !serverOnline
+                    ? 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border-[var(--border-color)]'
+                    : cameraMetrics.model_loaded
+                    ? 'bg-[var(--bg-primary)] text-[var(--text-primary)] border-[var(--border-color)]'
+                    : 'bg-[#EF4444]/10 text-[#EF4444] border-[#EF4444]/30'
+                }`}
+                title={
+                  !serverOnline
+                    ? 'Waiting for backend'
+                    : cameraMetrics.model_loaded
+                    ? `${cameraMetrics.model_name} loaded`
+                    : cameraMetrics.model_error || 'YOLO26n model unavailable'
+                }
+              >
+                {!serverOnline
+                  ? 'YOLO26n'
+                  : cameraMetrics.model_loaded
+                  ? 'YOLO26n · Loaded'
+                  : 'Model Unavailable'}
               </span>
+              {demoMode && (
+                <span
+                  className="hidden sm:inline-block px-2 py-0.5 text-[11px] font-mono font-semibold rounded-[4px] bg-[#B6FF00] text-[#111827]"
+                  title="Connected to isolated read-only online demonstration backend (simulation only)"
+                >
+                  Online Demo
+                </span>
+              )}
             </div>
             <p className="text-[12px] text-[var(--text-secondary)] hidden sm:block truncate">
               ESP32-CAM Live Vision &amp; Simulated Rover Console
@@ -70,17 +99,29 @@ const Navbar = ({ onOpenSettings }) => {
           {/* Backend Link Status */}
           <div
             className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] bg-[var(--bg-primary)] border border-[var(--border-color)] text-xs"
-            title={socketConnected && serverOnline ? 'Backend API and Socket.IO connected' : 'Backend disconnected'}
+            title={
+              authRequired
+                ? 'Authentication required — enter Demo Access Token in Settings'
+                : socketConnected && serverOnline
+                ? demoMode
+                  ? 'Online Demonstration Service connected (REST + Socket.IO)'
+                  : 'Backend API and Socket.IO connected'
+                : 'Backend disconnected'
+            }
           >
             {socketConnected && serverOnline ? (
               <>
                 <Wifi className="w-4 h-4 text-[var(--text-primary)]" strokeWidth={1.75} />
-                <span className="text-[var(--text-primary)] font-mono text-[12px] font-medium">API Online</span>
+                <span className="text-[var(--text-primary)] font-mono text-[12px] font-medium">
+                  {demoMode ? 'Demo Online' : 'API Online'}
+                </span>
               </>
             ) : (
               <>
                 <WifiOff className="w-4 h-4 text-[#EF4444]" strokeWidth={1.75} />
-                <span className="text-[#EF4444] font-mono text-[12px] font-medium">Offline</span>
+                <span className="text-[#EF4444] font-mono text-[12px] font-medium">
+                  {authRequired ? 'Auth Required' : 'Offline'}
+                </span>
               </>
             )}
           </div>

@@ -27,8 +27,13 @@ const SettingsPage = () => {
     backendUrl,
     backendOverrideUrl,
     defaultBackendUrl,
+    backendToken,
     updateBackendUrl,
     resetBackendUrl,
+    updateBackendToken,
+    clearBackendToken,
+    readOnlyMode,
+    authRequired,
     cameraEnabled,
     toggleCameraPower,
     cameraConnected,
@@ -45,6 +50,7 @@ const SettingsPage = () => {
   } = useRobot();
 
   const [tunnelUrlInput, setTunnelUrlInput] = useState(backendUrl || '');
+  const [tokenInput, setTokenInput] = useState(backendToken || '');
   const [streamUrl, setStreamUrl] = useState(cameraStreamUrl || '');
   const [resolution, setResolution] = useState(targetResolution || 'VGA');
   const [quality, setQuality] = useState(jpegQuality || 75);
@@ -63,6 +69,10 @@ const SettingsPage = () => {
   useEffect(() => {
     if (backendUrl) setTunnelUrlInput(backendUrl);
   }, [backendUrl]);
+
+  useEffect(() => {
+    setTokenInput(backendToken || '');
+  }, [backendToken]);
 
   useEffect(() => {
     if (targetResolution) setResolution(targetResolution);
@@ -121,10 +131,18 @@ const SettingsPage = () => {
       setErrorMsg('Backend / Tunnel URL must be a valid http:// or https:// URL');
       return;
     }
+    updateBackendToken(tokenInput);
     const next = updateBackendUrl(trimmed);
     setTunnelUrlInput(next);
     setStatusMsg(`Backend endpoint updated to ${next}. Reconnecting...`);
     setTimeout(() => setStatusMsg(null), 3500);
+  };
+
+  const handleClearToken = () => {
+    clearBackendToken();
+    setTokenInput('');
+    setStatusMsg('Session access token cleared.');
+    setTimeout(() => setStatusMsg(null), 2500);
   };
 
   const handleResetBackendUrl = () => {
@@ -426,7 +444,39 @@ const SettingsPage = () => {
               )}
             </div>
             <p className="text-[11px] text-[var(--text-secondary)]">
-              Tip: Paste your free <code className="font-mono">*.trycloudflare.com</code> Quick Tunnel URL here (or open <code className="font-mono">?api=https://...</code>) to reconnect without rebuilding Cloudflare Pages.
+              Tip: Paste your free <code className="font-mono">*.trycloudflare.com</code> Quick Tunnel URL here (or open <code className="font-mono">?api=https://...</code>) to reconnect without rebuilding.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[13px] font-medium text-[var(--text-primary)] block">
+              Online Demo Access Token (Optional — Session Only)
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="password"
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value)}
+                placeholder="Paste DEMO_AUTH_TOKEN when connecting to online demo service"
+                autoComplete="off"
+                className="flex-1 px-3 py-2 rounded-[4px] bg-[var(--bg-primary)] border border-[var(--border-color)] font-mono text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--text-secondary)]"
+              />
+              {backendToken && (
+                <button
+                  type="button"
+                  onClick={handleClearToken}
+                  className="px-3 py-2 rounded-[4px] bg-[var(--bg-primary)] hover:border-[var(--text-secondary)] border border-[var(--border-color)] text-xs font-mono text-[var(--text-primary)] shrink-0"
+                >
+                  Clear Token
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              {authRequired
+                ? 'Authentication required (401): enter the demo token from demo_backend/.env and click Connect URL.'
+                : readOnlyMode
+                ? 'Connected to Read-Only Online Demonstration Service (persistent settings & hardware disabled).'
+                : 'Leave empty for local http://127.0.0.1:5000 backend testing.'}
             </p>
           </div>
 
@@ -434,7 +484,13 @@ const SettingsPage = () => {
             <div className="p-3 rounded-[4px] bg-[var(--bg-primary)] border border-[var(--border-color)] flex items-center justify-between">
               <span className="text-[var(--text-secondary)]">Backend Status</span>
               <span className={`font-semibold ${serverOnline && socketConnected ? 'text-[var(--text-primary)]' : 'text-[#EF4444]'}`}>
-                {serverOnline && socketConnected ? 'Connected (REST + Socket.IO)' : 'Offline'}
+                {authRequired
+                  ? 'Auth Required (401)'
+                  : serverOnline && socketConnected
+                  ? readOnlyMode
+                    ? 'Connected (Online Demo · Read-Only)'
+                    : 'Connected (REST + Socket.IO)'
+                  : 'Offline'}
               </span>
             </div>
             <div className="p-3 rounded-[4px] bg-[var(--bg-primary)] border border-[var(--border-color)] flex items-center justify-between">

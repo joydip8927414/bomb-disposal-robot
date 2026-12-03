@@ -8,8 +8,11 @@ const SettingsModal = ({ isOpen, onClose }) => {
   const {
     backendUrl,
     backendOverrideUrl,
+    backendToken,
+    readOnlyMode,
     updateBackendUrl,
     resetBackendUrl,
+    updateBackendToken,
     cameraStreamUrl,
     cameraMetrics,
     targetResolution,
@@ -19,6 +22,7 @@ const SettingsModal = ({ isOpen, onClose }) => {
   } = useRobot();
 
   const [tunnelUrl, setTunnelUrl] = useState(backendUrl || '');
+  const [tokenInput, setTokenInput] = useState(backendToken || '');
   const [streamUrl, setStreamUrl] = useState(cameraStreamUrl || '');
   const [confidence, setConfidence] = useState(cameraMetrics.confidence_threshold || 0.5);
   const [inferenceSize, setInferenceSize] = useState(cameraMetrics.inference_size || 320);
@@ -30,6 +34,10 @@ const SettingsModal = ({ isOpen, onClose }) => {
   useEffect(() => {
     if (backendUrl) setTunnelUrl(backendUrl);
   }, [backendUrl]);
+
+  useEffect(() => {
+    setTokenInput(backendToken || '');
+  }, [backendToken]);
 
   useEffect(() => {
     if (cameraStreamUrl) setStreamUrl(cameraStreamUrl);
@@ -49,13 +57,26 @@ const SettingsModal = ({ isOpen, onClose }) => {
     e.preventDefault();
     setErrorMsg(null);
     const cleanedBackend = normalizeBaseUrl(tunnelUrl);
+    const cleanedToken = tokenInput.trim();
     if (cleanedBackend && !isValidHttpUrl(cleanedBackend)) {
       setErrorMsg('Backend / Tunnel URL must start with http:// or https://');
       return;
     }
 
+    const endpointChanged =
+      (cleanedBackend && cleanedBackend !== backendUrl) || cleanedToken !== (backendToken || '');
+    if (cleanedToken !== (backendToken || '')) {
+      updateBackendToken(cleanedToken);
+    }
     if (cleanedBackend && cleanedBackend !== backendUrl) {
       updateBackendUrl(cleanedBackend);
+    }
+
+    if (readOnlyMode && endpointChanged) {
+      setStreamReloadKey((k) => k + 1);
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 2000);
+      return;
     }
 
     try {
@@ -71,11 +92,11 @@ const SettingsModal = ({ isOpen, onClose }) => {
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 2000);
     } catch (err) {
-      if (cleanedBackend && cleanedBackend !== backendUrl) {
+      if (endpointChanged) {
         setSavedSuccess(true);
         setTimeout(() => setSavedSuccess(false), 2000);
       } else {
-        setErrorMsg(err.response?.data?.error || 'Backend unreachable; verify tunnel URL.');
+        setErrorMsg(err.response?.data?.error || 'Backend unreachable; verify tunnel URL or read-only demo limits.');
       }
     }
   };
@@ -119,6 +140,20 @@ const SettingsModal = ({ isOpen, onClose }) => {
               value={tunnelUrl}
               onChange={(e) => setTunnelUrl(e.target.value)}
               placeholder="https://example.trycloudflare.com"
+              className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg-surface)] border border-[var(--border-color)] text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--text-secondary)]"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[var(--text-primary)] font-medium block">
+              Demo Access Token (Optional — Session Only)
+            </label>
+            <input
+              type="password"
+              value={tokenInput}
+              onChange={(e) => setTokenInput(e.target.value)}
+              placeholder="Leave blank for local backend; paste token for online demo"
+              autoComplete="off"
               className="w-full px-3 py-2 rounded-[4px] bg-[var(--bg-surface)] border border-[var(--border-color)] text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--text-secondary)]"
             />
           </div>

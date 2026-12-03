@@ -1,5 +1,9 @@
 import axios from 'axios';
-import { captureBackendUrlFromQuery, getBackendBaseUrl } from './backendConfig';
+import {
+  captureBackendUrlFromQuery,
+  getBackendBaseUrl,
+  getBackendToken,
+} from './backendConfig';
 
 captureBackendUrlFromQuery();
 
@@ -12,8 +16,21 @@ const apiClient = axios.create({
 
 apiClient.interceptors.request.use((config) => {
   config.baseURL = `${getBackendBaseUrl()}/api`;
+  const token = getBackendToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  } else if (config.headers && 'Authorization' in config.headers) {
+    delete config.headers.Authorization;
+  }
   return config;
 });
+
+function withMediaAuth(url) {
+  const token = getBackendToken();
+  if (!token) return url;
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}token=${encodeURIComponent(token)}`;
+}
 
 export const robotApi = {
   // Health & System
@@ -60,11 +77,11 @@ export const robotApi = {
   updateCameraSettings: (settings) => apiClient.post('/camera/settings', settings),
   resetCameraSettings: () => apiClient.post('/camera/settings/reset'),
   getSnapshotUrl: (processed = true) =>
-    `${getBackendBaseUrl()}/api/camera/snapshot?processed=${processed}&t=${Date.now()}`,
+    withMediaAuth(`${getBackendBaseUrl()}/api/camera/snapshot?processed=${processed}&t=${Date.now()}`),
   getStreamUrl: (cacheBust = 0) =>
-    `${getBackendBaseUrl()}/api/camera/stream${cacheBust ? `?t=${cacheBust}` : ''}`,
+    withMediaAuth(`${getBackendBaseUrl()}/api/camera/stream${cacheBust ? `?t=${cacheBust}` : ''}`),
   getProcessedStreamUrl: (cacheBust = 0) =>
-    `${getBackendBaseUrl()}/api/camera/processed-stream${cacheBust ? `?t=${cacheBust}` : ''}`,
+    withMediaAuth(`${getBackendBaseUrl()}/api/camera/processed-stream${cacheBust ? `?t=${cacheBust}` : ''}`),
 
   // Logs
   getLogs: (params) => apiClient.get('/logs', { params }),

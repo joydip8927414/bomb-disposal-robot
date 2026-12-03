@@ -5,6 +5,9 @@ import {
   captureBackendUrlFromQuery,
   getBackendBaseUrl,
   getBackendOverrideUrl,
+  getBackendToken,
+  setBackendToken,
+  clearBackendToken,
   getDefaultBackendUrl,
   setBackendOverrideUrl,
   clearBackendOverrideUrl,
@@ -51,11 +54,12 @@ export const RobotProvider = ({ children }) => {
   });
   const [previewZoom, setPreviewZoom] = useState(defaultZoom);
 
-  // Backend / Tunnel URL State (supports build default, ?api= query link, or Settings override)
+  // Backend / Tunnel URL & Optional Session Access Token State
   const [backendUrl, setBackendUrl] = useState(() => {
     captureBackendUrlFromQuery();
     return getBackendBaseUrl();
   });
+  const [backendToken, setBackendTokenState] = useState(() => getBackendToken());
   const [backendOverrideUrl, setBackendOverrideState] = useState(() => getBackendOverrideUrl());
   const defaultBackendUrl = getDefaultBackendUrl();
   const socketRef = useRef(null);
@@ -63,6 +67,9 @@ export const RobotProvider = ({ children }) => {
   // Connection State
   const [socketConnected, setSocketConnected] = useState(false);
   const [serverOnline, setServerOnline] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
+  const [readOnlyMode, setReadOnlyMode] = useState(false);
+  const [authRequired, setAuthRequired] = useState(false);
 
   // Simulation & Safety State
   const [emergencyStop, setEmergencyStop] = useState(false);
@@ -191,6 +198,9 @@ export const RobotProvider = ({ children }) => {
 
       if (healthRes.data?.status === 'healthy') {
         setServerOnline(true);
+        setAuthRequired(false);
+        setDemoMode(Boolean(healthRes.data?.demo_mode));
+        setReadOnlyMode(Boolean(healthRes.data?.read_only));
       }
       if (camRes?.data?.success) {
         applyCameraStatus(camRes.data);
@@ -206,10 +216,13 @@ export const RobotProvider = ({ children }) => {
       if (dsRes?.data?.success) {
         setDatasetStatus(dsRes.data);
       }
-    } catch {
+    } catch (err) {
       setServerOnline(false);
       setCameraConnected(false);
       setCameraState('DISCONNECTED');
+      setDemoMode(false);
+      setReadOnlyMode(false);
+      setAuthRequired(err?.response?.status === 401);
     }
   }, [applyCameraStatus]);
 
@@ -229,7 +242,7 @@ export const RobotProvider = ({ children }) => {
     fetchLogs();
     const healthInterval = setInterval(refreshCameraAndHealth, 4000);
 
-    const activeSocket = createSocket(backendUrl);
+    const activeSocket = createSocket(backendUrl, backendToken);
     socketRef.current = activeSocket;
     setActiveSocketInstance(activeSocket);
 
@@ -305,7 +318,25 @@ export const RobotProvider = ({ children }) => {
       activeSocket.removeAllListeners();
       activeSocket.disconnect();
     };
-  }, [backendUrl, refreshCameraAndHealth, fetchLogs, applyCameraStatus]);
+  }, [backendUrl, backendToken, refreshCameraAndHealth, fetchLogs, applyCameraStatus]);
+
+  const updateBackendToken = useCallback((nextToken) => {
+    const saved = setBackendToken(nextToken);
+    setBackendTokenState(saved);
+    setSocketConnected(false);
+    setServerOnline(false);
+    setAuthRequired(false);
+    setStreamReloadKey((k) => k + 1);
+    return saved;
+  }, []);
+
+  const clearStoredBackendToken = useCallback(() => {
+    clearBackendToken();
+    setBackendTokenState('');
+    setSocketConnected(false);
+    setServerOnline(false);
+    setStreamReloadKey((k) => k + 1);
+  }, []);
 
   const updateBackendUrl = useCallback(
     (nextUrl) => {
@@ -464,10 +495,16 @@ export const RobotProvider = ({ children }) => {
         backendUrl,
         backendOverrideUrl,
         defaultBackendUrl,
+        backendToken,
         updateBackendUrl,
         resetBackendUrl,
+        updateBackendToken,
+        clearBackendToken: clearStoredBackendToken,
         socketConnected,
         serverOnline,
+        demoMode,
+        readOnlyMode,
+        authRequired,
         emergencyStop,
         speed,
         setSpeed,
