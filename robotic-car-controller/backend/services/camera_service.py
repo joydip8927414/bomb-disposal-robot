@@ -39,6 +39,7 @@ class CameraService:
 
         self.is_connected = False
         self.connection_state = "CONNECTING"
+        self._has_attempted = False
         self.last_error = None
         self.last_frame_timestamp = None
         self.last_frame_epoch = None
@@ -81,6 +82,7 @@ class CameraService:
         with self._lock:
             self.enabled = True
             self.last_error = None
+            self._has_attempted = False
             if not self.is_connected:
                 self.connection_state = "CONNECTING"
         self.start()
@@ -108,6 +110,7 @@ class CameraService:
                 self.stream_url = new_url.strip()
             self.enabled = True
             self.is_connected = False
+            self._has_attempted = False
             self.connection_state = "CONNECTING"
             self.last_error = None
             self.fps = 0.0
@@ -245,7 +248,8 @@ class CameraService:
         with self._lock:
             if not self.enabled:
                 return
-            self.connection_state = "CONNECTING"
+            self.connection_state = "RECONNECTING" if self._has_attempted else "CONNECTING"
+            self._has_attempted = True
 
         try:
             response = requests.get(
@@ -290,16 +294,16 @@ class CameraService:
                     buffer.clear()
 
         except requests.exceptions.ConnectTimeout as exc:
-            if self.enabled:
+            if self.enabled and not self._state_event.is_set() and not self._stop_event.is_set():
                 self._set_disconnected("DISCONNECTED", f"Connection timeout: {exc}")
         except requests.exceptions.ReadTimeout as exc:
-            if self.enabled:
+            if self.enabled and not self._state_event.is_set() and not self._stop_event.is_set():
                 self._set_disconnected("DISCONNECTED", f"Stream read timeout: {exc}")
         except requests.RequestException as exc:
-            if self.enabled:
+            if self.enabled and not self._state_event.is_set() and not self._stop_event.is_set():
                 self._set_disconnected("DISCONNECTED", str(exc))
         except Exception as exc:
-            if self.enabled:
+            if self.enabled and not self._state_event.is_set() and not self._stop_event.is_set():
                 self._set_disconnected("ERROR", str(exc))
                 logger.warning(f"Unexpected camera worker error: {exc}")
         finally:
