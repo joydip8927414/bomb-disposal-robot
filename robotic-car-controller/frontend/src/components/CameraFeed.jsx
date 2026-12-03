@@ -146,10 +146,10 @@ const CameraFeed = () => {
               <Camera className="w-3.5 h-3.5" strokeWidth={1.75} />
               Connected
             </span>
-          ) : cameraState === 'CONNECTING' ? (
+          ) : cameraState === 'CONNECTING' || cameraState === 'RECONNECTING' ? (
             <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[4px] text-[11px] font-mono font-medium bg-[var(--bg-primary)] text-[var(--text-primary)] border border-[var(--border-color)]">
               <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.75} />
-              Connecting
+              {cameraState === 'RECONNECTING' ? 'Reconnecting' : 'Connecting'}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[4px] text-[11px] font-mono font-medium bg-[#EF4444]/10 text-[#EF4444] border border-[#EF4444]/30">
@@ -289,7 +289,11 @@ const CameraFeed = () => {
             className="p-1.5 rounded-[4px] border border-[var(--border-color)] bg-[var(--bg-surface)] hover:bg-[var(--bg-primary)] text-[var(--text-primary)]"
           >
             <RefreshCw
-              className={`w-4 h-4 ${cameraState === 'CONNECTING' && cameraEnabled ? 'animate-spin' : ''}`}
+              className={`w-4 h-4 ${
+                (cameraState === 'CONNECTING' || cameraState === 'RECONNECTING') && cameraEnabled
+                  ? 'animate-spin'
+                  : ''
+              }`}
               strokeWidth={1.75}
             />
           </button>
@@ -370,11 +374,11 @@ const CameraFeed = () => {
           </>
         ) : (
           <div className="flex flex-col items-center justify-center text-center p-6 max-w-md space-y-3">
-            {cameraState === 'CONNECTING' ? (
+            {cameraState === 'CONNECTING' || cameraState === 'RECONNECTING' ? (
               <>
                 <Loader2 className="w-7 h-7 animate-spin text-[#B6FF00]" strokeWidth={1.75} />
                 <div className="text-[15px] font-semibold text-[#F4F4F5]">
-                  Connecting to ESP32-CAM...
+                  {cameraState === 'RECONNECTING' ? 'Reconnecting to ESP32-CAM...' : 'Connecting to ESP32-CAM...'}
                 </div>
                 <div className="text-xs font-mono text-[#A1A1AA] break-all">
                   {cameraStreamUrl || 'Configured CAMERA_URL'}
@@ -440,9 +444,16 @@ const CameraFeed = () => {
         </div>
         <div className="bg-[var(--bg-primary)] px-3 py-2">
           <span className="block text-[11px] font-mono text-[var(--text-secondary)]">Active Model</span>
-          <span className="font-mono font-medium text-[13px] text-[var(--text-primary)] flex items-center gap-1 truncate">
-            <Cpu className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" strokeWidth={1.75} />
-            <span className="truncate">{cameraMetrics.model_name}</span>
+          <span
+            className={`font-mono font-medium text-[13px] flex items-center gap-1 truncate ${
+              cameraMetrics.model_loaded ? 'text-[var(--text-primary)]' : 'text-[#EF4444]'
+            }`}
+            title={cameraMetrics.model_error || (cameraMetrics.model_loaded ? 'Model loaded' : 'Model unavailable')}
+          >
+            <Cpu className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+            <span className="truncate">
+              {cameraMetrics.model_loaded ? `${cameraMetrics.model_name} (Loaded)` : 'Model Unavailable'}
+            </span>
           </span>
         </div>
         <div className="bg-[var(--bg-primary)] px-3 py-2">
